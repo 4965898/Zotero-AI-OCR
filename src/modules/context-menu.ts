@@ -256,6 +256,27 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
   refreshAdvancedMenu();
 }
 
+/**
+ * 移除本插件注册的全部右键菜单项。
+ * 所有菜单元素（含分隔线与子菜单）的 id 均以 zotero-itemmenu-aiocr- 开头，
+ * 引擎列表等无 id 的动态项都挂在这些元素内部，随父级一并移除。
+ * Zotero 10 起 MenuManager 会随插件停用自动清理 DOM，但本插件用的是原生
+ * DOM 注册，且 Zotero 11 的 onMainWindowUnload 语义要求 unload 完整撤销
+ * load，因此必须自行注销。
+ */
+export function unregisterContextMenu(win: _ZoteroTypes.MainWindow) {
+  try {
+    const doc = win?.document;
+    if (!doc) return;
+    const items = doc.querySelectorAll('[id^="zotero-itemmenu-aiocr-"]');
+    for (const el of [...items]) {
+      el.remove();
+    }
+  } catch (e: any) {
+    ztoolkit.log(`unregisterContextMenu failed: ${e?.message || e}`);
+  }
+}
+
 /** 引擎标签：优先取语言文件（engine-<value>），缺失时回退到内置文案。
  * 注意：id 中的点号必须替换（scaffold 构建的 l10n 重写正则不认点号，
  * 引擎名 PaddleOCR-VL-1.6 对应键 engine-PaddleOCR-VL-1-6）；

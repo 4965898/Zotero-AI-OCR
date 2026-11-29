@@ -19,7 +19,7 @@
 
 ## 简介
 
-**AI OCR** 是一款 Zotero 7/8/9 插件，支持调用 **PaddleOCR**、**MinerU**、**面壁智能 MiniCPM-OCR** 和 **AI 视觉大模型**对 PDF 文档和图片进行 OCR 识别，并将识别结果以 Markdown 笔记的形式附加到 Zotero 条目中。
+**AI OCR** 是一款 Zotero 7/8/9/10/11 插件，支持调用 **PaddleOCR**、**MinerU**、**面壁智能 MiniCPM-OCR** 和 **AI 视觉大模型**对 PDF 文档和图片进行 OCR 识别，并将识别结果以 Markdown 笔记的形式附加到 Zotero 条目中。
 
 ### 主要特性
 
@@ -41,7 +41,7 @@
 ## 安装
 
 1. 从 [Releases](https://github.com/4965898/Zotero-AI-OCR/releases) 页面下载最新版本的 `.xpi` 文件
-2. 打开 Zotero（支持 Zotero 7 / 8 / 9），进入 **工具 → 插件**
+2. 打开 Zotero（支持 Zotero 7 / 8 / 9 / 10 / 11），进入 **工具 → 插件**
 3. 点击右上角齿轮图标，选择 **Install Add-on From File**
 4. 选择下载的 `.xpi` 文件，确认安装
 5. 重启 Zotero
@@ -287,6 +287,18 @@ addon/
 
 ## 更新日志
 
+### v1.12.0
+
+- 🆕 **适配 Zotero 10 / 11** — 声明支持范围扩展至 Zotero 7 / 8 / 9 / 10 / 11，旧版本行为不变
+  - `strict_max_version` 从 `9.*` 提升至 `11.*`（Zotero 正式版仍强制校验兼容上限，beta 版不校验）
+  - **Zotero 11 脚本加载**：Firefox 148+ 拒绝对 `file:`/`jar:` URI 的 `loadSubScript`，bootstrap.js 改为失败时以 `loadSubScriptWithOptions({ allowUnsafeURL: true })` 重试（Zotero 10 及更早版本走原路径，不受影响）
+  - **XUL 布尔属性**：Zotero 11 起 `hidden`/`disabled`/`checked` 为纯存在性属性，`setAttribute("hidden", "false")` 仍会隐藏元素——设置页两处表单显隐改用 `.hidden` 布尔属性
+  - **偏好设置面板**：移除内联 `onload` 事件处理器，改走官方 `Zotero.PreferencePanes.register({ scripts })` 机制（Zotero 11 计划强制的 Chrome 基线 CSP 会拦截内联事件处理器；面板脚本由 Zotero 自行加载并处理 `allowUnsafeURL`）
+  - **右键菜单完整注销**：新增 `unregisterContextMenu`，在库视图 `onMainWindowUnload` 与插件停用时移除全部菜单元素——Zotero 11 要求 unload 完整撤销 load（窗口可反复加载/卸载库视图），Zotero 10 的 MenuManager 自动清理也不覆盖本插件的原生 DOM 注册方式
+  - **依赖升级**：`zotero-plugin-toolkit` 5.2.0 → 6.0.0（移除全局模块，插件未使用）、`zotero-plugin-scaffold` 0.8.8 → 0.9.4
+  - 🐛 **图片注释 OCR 评论改为纯文本** — 注释评论是纯文本字段，旧版写入的 `<strong>OCR (引擎):</strong><br/><p><h2>…</h2></p>` 会原样显示；现在仅追加识别文本本身（自动剥离标题/粗体/链接等格式标记与表格分隔行），不再带引擎前缀与 HTML；再次 OCR 时会顺带把旧版本写入的 HTML 评论还原为纯文本
+  - **兼容性审查结论**：未使用 Zotero 10 移除的单数选择器（`getCollectionTreeRow` / `getSelectedCollection` 等）、`Zotero.HTTP.download`、`Zotero.CookieSandbox`、`fulltextWord` 搜索条件；右键菜单锚点 `zotero-itemmenu`、Reader 事件 API（`createAnnotationContextMenu` / `renderSidebarAnnotationHeader`）、`Zotero.Promise` 在 Zotero 11 源码中均保留
+
 ### v1.11.0
 
 - 🔖 **AI 生成目录书签** — 将本机工具 [autoContents](https://github.com/4965898/autoContents) 的"AI 识别目录并生成书签"能力移植进插件，扫描版 PDF 一键生成可跳转书签
@@ -413,7 +425,7 @@ addon/
 
 - Node.js >= 18
 - npm >= 9
-- Zotero 7 / 8 / 9
+- Zotero 7 / 8 / 9 / 10 / 11
 
 ### 构建与调试
 

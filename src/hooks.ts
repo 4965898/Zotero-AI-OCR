@@ -1,6 +1,7 @@
 import {
   registerContextMenu,
   refreshAdvancedMenu,
+  unregisterContextMenu,
 } from "./modules/context-menu";
 import { registerAutoOCR } from "./modules/auto-ocr";
 import { registerAnnotationOCR } from "./modules/annotation-ocr";
@@ -65,10 +66,16 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
+  // Zotero 11 起 unload 必须完整撤销 load：移除本插件注册的右键菜单
+  unregisterContextMenu(win as _ZoteroTypes.MainWindow);
   ztoolkit.unregisterAll();
 }
 
 function onShutdown(): void {
+  // 移除所有窗口中的右键菜单（未走 Zotero.MenuManager，需自行清理）
+  for (const win of Zotero.getMainWindows()) {
+    unregisterContextMenu(win);
+  }
   ztoolkit.unregisterAll();
   addon.data.alive = false;
   // @ts-expect-error addon instance key is not in the Zotero global type
@@ -79,6 +86,7 @@ function registerPrefs() {
   Zotero.PreferencePanes.register({
     pluginID: addon.data.config.addonID,
     src: rootURI + "content/preferences.xhtml",
+    scripts: [rootURI + "content/prefs-init.js"],
     label: getString("prefs-title"),
     image: `chrome://${addon.data.config.addonRef}/content/icons/favicon.png`,
   });

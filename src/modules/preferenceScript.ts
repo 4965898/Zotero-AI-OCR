@@ -363,9 +363,11 @@ function getSelectedEndpointId(win: Window): string | null {
 
 function showEndpointForm(win: Window, show: boolean) {
   const doc = win.document;
-  const form = doc.getElementById("aiocr-endpoint-form");
+  const form = doc.getElementById("aiocr-endpoint-form") as HTMLElement;
   if (form) {
-    form.setAttribute("hidden", show ? "false" : "true");
+    // Zotero 11 起 hidden 为纯存在性布尔属性，setAttribute("hidden", "false")
+    // 仍会隐藏元素；改用反映布尔值的 .hidden 属性
+    form.hidden = !show;
   }
 }
 
@@ -1091,8 +1093,11 @@ function getSelectedCustomEngineId(win: Window): string | null {
 }
 
 function showCustomEngineForm(win: Window, show: boolean) {
-  const form = doc(win).getElementById("aiocr-custom-engine-form");
-  if (form) form.setAttribute("hidden", show ? "false" : "true");
+  const form = doc(win).getElementById(
+    "aiocr-custom-engine-form",
+  ) as HTMLElement;
+  // 同 showEndpointForm：Zotero 11 起用 .hidden 布尔属性
+  if (form) form.hidden = !show;
 }
 
 function clearCustomEngineForm(win: Window) {

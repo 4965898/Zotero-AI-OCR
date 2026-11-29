@@ -155,17 +155,63 @@ async function getAnnotationImageBase64(
   return null;
 }
 
-/** 把 OCR 结果以统一格式追加到注释评论（保留已有评论） */
-function appendOcrComment(
-  annotation: any,
-  ocrText: string,
-  engineLabel: string,
-) {
-  const commentPrefix = `<strong>OCR (${engineLabel}):</strong><br/>`;
+/**
+ * 把 Markdown 识别结果还原为纯文本：去掉标题/粗体/行内代码等格式标记，
+ * 图片与链接仅保留可见文本，丢弃表格分隔行。注释评论是纯文本字段，
+ * 写入 HTML 或 Markdown 标记都会原样显示给用户。
+ */
+function markdownToPlainText(md: string): string {
+  let text = md;
+  // 标题标记（## 标题）
+  text = text.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  // 粗体与行内代码
+  text = text.replace(/\*\*(.+?)\*\*/g, "$1");
+  text = text.replace(/`([^`]+)`/g, "$1");
+  // 图片与链接：保留可见文本
+  text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  // 表格分隔行（| --- | --- |）
+  text = text.replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "");
+  text = text.replace(/\n{3,}/g, "\n\n");
+  return text.trim();
+}
+
+/**
+ * 旧版本（≤v1.11.0）把 `<strong>OCR (引擎):</strong><br/>` + HTML 写进了
+ * 纯文本评论字段；检测到旧格式签名时，把整段 HTML 还原为纯文本并去掉
+ * 引擎标签行。
+ */
+function legacyHtmlToText(html: string): string {
+  let text = html;
+  text = text.replace(/<strong>OCR \([^)]*?\):<\/strong><br\/>/g, "");
+  text = text.replace(/<br\s*\/?>/gi, "\n");
+  text = text.replace(/<\/(p|h[1-6]|li|div|blockquote)>/gi, "\n");
+  text = text.replace(/<hr\s*\/?>/gi, "\n---\n");
+  text = text.replace(/<[^>]+>/g, "");
+  text = text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+  text = text.replace(/\n{3,}/g, "\n\n");
+  return text.trim();
+}
+
+/** 把 OCR 结果以纯文本追加到注释评论（保留已有评论） */
+function appendOcrComment(annotation: any, ocrText: string) {
   const existingComment = annotation.annotationComment || "";
-  annotation.annotationComment = existingComment
-    ? existingComment + "<br/><br/>" + commentPrefix + markdownToHTML(ocrText)
-    : commentPrefix + markdownToHTML(ocrText);
+  const text = markdownToPlainText(ocrText);
+  if (existingComment.includes("<strong>OCR (")) {
+    const legacyText = legacyHtmlToText(existingComment);
+    annotation.annotationComment = text
+      ? `${legacyText}\n\n${text}`
+      : legacyText;
+  } else {
+    annotation.annotationComment = existingComment
+      ? `${existingComment}\n\n${text}`
+      : text;
+  }
 }
 
 /** 临时 PNG 写入 + OCR + 清理的公共流程，返回识别文本 */
@@ -269,7 +315,7 @@ async function handleSingleAnnotationOCR(
     }
 
     const ocrText = await ocrAnnotationImage(annotation, imageBase64);
-    appendOcrComment(annotation, ocrText, engine);
+    appendOcrComment(annotation, ocrText);
     await annotation.saveTx();
 
     progressWin.changeLine({
@@ -418,7 +464,7 @@ export async function handleBatchAnnotationsOCR(): Promise<void> {
       }
 
       const ocrText = await ocrAnnotationImage(annotation, imageBase64);
-      appendOcrComment(annotation, ocrText, engine);
+      appendOcrComment(annotation, ocrText);
       await annotation.saveTx();
       success++;
     } catch (e: any) {
@@ -456,25 +502,4 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode.apply(null, Array.from(chunk));
   }
   return btoa(binary);
-}
-
-function markdownToHTML(md: string): string {
-  let html = md;
-  html = html
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-
-  html = html.replace(/^### (.+)$/gm, "<h3>$1</h3>");
-  html = html.replace(/^## (.+)$/gm, "<h2>$1</h2>");
-  html = html.replace(/^# (.+)$/gm, "<h1>$1</h1>");
-  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
-  html = html.replace(/`(.+?)`/g, "<code>$1</code>");
-  html = html.replace(/^---$/gm, "<hr/>");
-  html = html.replace(/\n\n/g, "</p><p>");
-  html = html.replace(/\n/g, "<br/>");
-  html = `<p>${html}</p>`;
-
-  return html;
 }
