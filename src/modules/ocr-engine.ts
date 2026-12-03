@@ -325,18 +325,36 @@ export const ENGINE_MODELS = {
   },
   "PP-StructureV3": {
     name: "PP-StructureV3",
-    description: "文档结构解析",
+    description: "文档结构解析（布局 v3）",
     platform: "paddleocr" as const,
     asyncModelName: "PP-StructureV3",
     responseType: "layoutParsingResults",
     asyncOnly: true,
     defaultEndpoint: "https://paddleocr.aistudio-app.com",
   },
+  "PP-StructureV4": {
+    name: "PP-StructureV4",
+    description: "文档结构解析（布局 v4）",
+    platform: "paddleocr" as const,
+    asyncModelName: "PP-StructureV4",
+    responseType: "layoutParsingResults",
+    asyncOnly: true,
+    defaultEndpoint: "https://paddleocr.aistudio-app.com",
+  },
   "PaddleOCR-VL-1.6": {
     name: "PaddleOCR-VL-1.6",
-    description: "增强视觉语言模型",
+    description: "增强视觉语言模型（1.6）",
     platform: "paddleocr" as const,
     asyncModelName: "PaddleOCR-VL-1.6",
+    responseType: "layoutParsingResults",
+    asyncOnly: true,
+    defaultEndpoint: "https://paddleocr.aistudio-app.com",
+  },
+  "PaddleOCR-VL-1.8": {
+    name: "PaddleOCR-VL-1.8",
+    description: "增强视觉语言模型",
+    platform: "paddleocr" as const,
+    asyncModelName: "PaddleOCR-VL-1.8",
     responseType: "layoutParsingResults",
     asyncOnly: true,
     defaultEndpoint: "https://paddleocr.aistudio-app.com",
@@ -536,6 +554,48 @@ export const ENGINE_ADVANCED_FEATURES: {
       defaultValue: true,
     },
   ],
+  "PP-StructureV4": [
+    {
+      key: "useDocOrientationClassify",
+      labelKey: "advanced-useDocOrientationClassify",
+      defaultValue: false,
+    },
+    {
+      key: "useDocUnwarping",
+      labelKey: "advanced-useDocUnwarping",
+      defaultValue: false,
+    },
+    {
+      key: "useTextlineOrientation",
+      labelKey: "advanced-useTextlineOrientation",
+      defaultValue: false,
+    },
+    {
+      key: "useChartRecognition",
+      labelKey: "advanced-useChartRecognition",
+      defaultValue: false,
+    },
+    {
+      key: "useSealRecognition",
+      labelKey: "advanced-useSealRecognition",
+      defaultValue: false,
+    },
+    {
+      key: "useTableRecognition",
+      labelKey: "advanced-useTableRecognition",
+      defaultValue: true,
+    },
+    {
+      key: "useFormulaRecognition",
+      labelKey: "advanced-useFormulaRecognition",
+      defaultValue: true,
+    },
+    {
+      key: "useRegionDetection",
+      labelKey: "advanced-useRegionDetection",
+      defaultValue: true,
+    },
+  ],
   "PaddleOCR-VL-1.6": [
     {
       key: "useDocOrientationClassify",
@@ -551,6 +611,28 @@ export const ENGINE_ADVANCED_FEATURES: {
       key: "useChartRecognition",
       labelKey: "advanced-useChartRecognition",
       defaultValue: false,
+    },
+  ],
+  "PaddleOCR-VL-1.8": [
+    {
+      key: "useDocOrientationClassify",
+      labelKey: "advanced-useDocOrientationClassify",
+      defaultValue: false,
+    },
+    {
+      key: "useDocUnwarping",
+      labelKey: "advanced-useDocUnwarping",
+      defaultValue: false,
+    },
+    {
+      key: "useChartRecognition",
+      labelKey: "advanced-useChartRecognition",
+      defaultValue: false,
+    },
+    {
+      key: "useLayoutDeform",
+      labelKey: "advanced-useLayoutDeform",
+      defaultValue: true,
     },
   ],
   "MinerU-pipeline": [

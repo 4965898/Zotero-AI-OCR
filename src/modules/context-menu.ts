@@ -29,7 +29,9 @@ import { getString } from "../utils/locale";
 const ALL_ENGINES: { value: string; label: string }[] = [
   { value: "PP-OCRv6", label: "PP-OCRv6 (基础文字识别)" },
   { value: "PP-StructureV3", label: "PP-StructureV3 (文档结构解析)" },
+  { value: "PP-StructureV4", label: "PP-StructureV4 (文档结构解析 · 布局 v4)" },
   { value: "PaddleOCR-VL-1.6", label: "PaddleOCR-VL-1.6 (增强视觉语言模型)" },
+  { value: "PaddleOCR-VL-1.8", label: "PaddleOCR-VL-1.8 (增强视觉语言模型)" },
   { value: "MinerU-pipeline", label: "MinerU-pipeline (文档解析)" },
   { value: "MinerU-vlm", label: "MinerU-vlm (推荐文档解析)" },
   { value: "MinerU-HTML", label: "MinerU-HTML (HTML解析)" },
@@ -279,7 +281,7 @@ export function unregisterContextMenu(win: _ZoteroTypes.MainWindow) {
 
 /** 引擎标签：优先取语言文件（engine-<value>），缺失时回退到内置文案。
  * 注意：id 中的点号必须替换（scaffold 构建的 l10n 重写正则不认点号，
- * 引擎名 PaddleOCR-VL-1.6 对应键 engine-PaddleOCR-VL-1-6）；
+ * 引擎名 PaddleOCR-VL-1.8 对应键 engine-PaddleOCR-VL-1-8）；
  * getString 在键缺失时返回 "aiocr-<key>" 形式的占位串，据此判断是否回退 */
 function engineLabel(value: string, fallback: string): string {
   const key = `engine-${value.replace(/\./g, "-")}`;
