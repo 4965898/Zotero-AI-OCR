@@ -2900,7 +2900,8 @@ export function getVisionChatConfigForEngine(
   engine: string,
 ): VisionChatConfig | null {
   if (engine.startsWith("custom-")) {
-    const customEngine = getCustomEngineById(engine.slice("custom-".length));
+    // 自定义引擎的 id 本身即 "custom-xxx"，直接按完整 id 查找
+    const customEngine = getCustomEngineById(engine);
     if (!customEngine) {
       throw new Error(`自定义引擎未找到: ${engine}`);
     }
