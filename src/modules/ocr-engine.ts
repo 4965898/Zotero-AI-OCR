@@ -159,6 +159,16 @@ const THINKING_DISABLED_PARAMS: { [provider: string]: Record<string, any> } = {
 };
 
 /**
+ * 自定义引擎（OpenAI 兼容端点）的"关闭模型思考"参数。
+ * 自定义端点无法预知平台，同时携带智谱系 thinking 与 Qwen 系 enable_thinking，
+ * 二者都是可选扩展字段；若端点严格校验而报错，callVisionChat 会自动去掉参数重试。
+ */
+const CUSTOM_ENGINE_THINKING_DISABLED: Record<string, any> = {
+  thinking: { type: "disabled" },
+  enable_thinking: false,
+};
+
+/**
  * 剥离模型输出中混入的思考内容：
  * 1. 完整的 think 思考块（可能多块）
  * 2. 未闭合的思考块（开标签到结尾整体丢弃）
@@ -2571,13 +2581,28 @@ export async function callVisionChat(
       if (choices.length > 0 && choices[0].message?.content) {
         return choices[0].message.content;
       }
+      // 思考型模型可能把输出预算全部耗在 reasoning_content 上，正文为空：
+      // 此时给出可操作的提示，避免上层只看到"CSV invalid"这类间接错误
+      const choice = choices[0];
+      if (choice?.message?.reasoning_content) {
+        const reason =
+          choice.finish_reason === "length"
+            ? "模型思考内容耗尽了输出上限"
+            : "模型只返回了思考内容";
+        const err: any = new Error(
+          `${reason}（reasoning_content，正文为空）。请提高最大 Tokens，或改用不输出思考的模型。`,
+        );
+        // 与参数不兼容无关，不要走"去掉关闭思考参数重试"的分支
+        err.noThinkingRetry = true;
+        throw err;
+      }
       return "";
     };
 
     try {
       markdown = await attempt(true);
     } catch (e: any) {
-      if (thinkingDisabled) {
+      if (thinkingDisabled && !e?.noThinkingRetry) {
         // 部分平台/模型不支持关闭思考参数，去掉参数重试一次
         ztoolkit.log(
           `[AIOCR] callVisionChat: request with thinking-disable params failed (${e.message}), retrying without them`,
@@ -2883,6 +2908,7 @@ async function callCustomOneImage(
     model: customEngine.model,
     maxTokens: customEngine.maxTokens,
     temperature: customEngine.temperature,
+    thinkingDisabled: CUSTOM_ENGINE_THINKING_DISABLED,
   };
   // 自定义引擎同样剥离思考内容（callVisionChat 内部统一处理）
   return callVisionChat(config, [{ text: prompt }, { imageBase64, mimeType }]);
@@ -2924,6 +2950,7 @@ export function getVisionChatConfigForEngine(
       model: customEngine.model,
       maxTokens: customEngine.maxTokens,
       temperature: customEngine.temperature,
+      thinkingDisabled: CUSTOM_ENGINE_THINKING_DISABLED,
     };
   }
 

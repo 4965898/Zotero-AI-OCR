@@ -289,6 +289,12 @@ addon/
 
 ## 更新日志
 
+### v1.13.2
+
+- 🐛 **修复自定义引擎 + 思考型模型时目录条目提取报「extract CSV invalid」** — 自定义引擎此前从未发送「关闭模型思考」参数，思考型模型（如 GLM-5.3-Flash）会把 `max_tokens` 全部耗在 `reasoning_content` 上（`finish_reason: length`），正文为空，导致 CSV 解析失败
+  - 自定义引擎调用统一携带 `thinking: {type: "disabled"}` 与 `enable_thinking: false`，端点不支持时自动去掉参数重试
+  - 若模型仍只返回思考内容，错误信息直接提示「思考内容耗尽输出上限」，不再显示难以理解的 `extract CSV invalid`
+
 ### v1.13.1
 
 - 🐛 **修复自定义引擎目录识别报「自定义引擎未找到」** — v1.11.0 引入的 `getVisionChatConfigForEngine` 在查找自定义引擎时错误地截掉了 `custom-` 前缀，而自定义引擎存储的 ID 本身带该前缀，导致 AI 目录识别（生成 PDF 书签）始终找不到已配置的自定义引擎；普通 OCR 路径不受影响。现在按完整 ID 查找，与 OCR/连接测试路径一致
