@@ -1412,6 +1412,18 @@ function getReaders(): any[] {
   return [];
 }
 
+/** 在已有的 Reader 实例中查找打开着指定条目的那一个 */
+function findReaderForItem(itemId: number): any | null {
+  for (const reader of getReaders()) {
+    try {
+      if ((reader._item?.id || reader.itemID) === itemId) return reader;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
 function extractPdfJsFromReader(reader: any): any {
   ztoolkit.log(
     `[AIOCR] extractPdfJsFromReader: reader keys=${Object.keys(reader || {})
@@ -1794,19 +1806,24 @@ export async function pdfToImages(
         "[AIOCR] pdfToImages: opening background reader for pdfjsLib...",
       );
       try {
+        // 该条目已有尚未加载的阅读器标签页时，Zotero 只把标签页选中并返回
+        // undefined，对应的 Reader 实例稍后才会出现。这种标签页不是我们开的，
+        // 渲染完后不关闭
         openedReader = await Zotero.Reader.open(itemId, undefined, {
           openInBackground: true,
         } as any);
-        shouldCloseReader = true;
+        shouldCloseReader = !!openedReader;
 
-        if (openedReader._initPromise) {
+        if (openedReader?._initPromise) {
           await openedReader._initPromise;
         }
 
         const result = await (async () => {
           for (let i = 0; i < 40; i++) {
-            const win = getIframeWindow(openedReader);
-            const extracted = win ? extractPdfJsFromReader(openedReader) : null;
+            const reader = openedReader || findReaderForItem(itemId);
+            const win = reader ? getIframeWindow(reader) : null;
+            const extracted =
+              reader && win ? extractPdfJsFromReader(reader) : null;
             let docReady = false;
             if (win) {
               try {
@@ -1834,7 +1851,7 @@ export async function pdfToImages(
           ztoolkit.log(
             `[AIOCR] pdfToImages: reader ready (pdfjsLib=${!!result.lib}), continuing`,
           );
-        } else {
+        } else if (openedReader) {
           // 兜底：viewer iframe 至少应存在，交给 waitForPdfDocument 轮询
           targetIframeWindow = getIframeWindow(openedReader);
         }

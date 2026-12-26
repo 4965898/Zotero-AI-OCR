@@ -1,5 +1,7 @@
 .aiocr-menu-icon {
+  /* Zotero 7-10 读 list-style-image；Zotero 11 起（Firefox 153）菜单图标改读 --menuitem-icon */
   list-style-image: url("chrome://aiocr/content/icons/favicon@0.5x.png");
+  --menuitem-icon: url("chrome://aiocr/content/icons/favicon@0.5x.png");
 }
 
 #aiocr-prefs-tabs tab {
@@ -9,7 +11,8 @@
   border-radius: 4px 4px 0 0;
 }
 
-#aiocr-prefs-tabs tab[selected="true"] {
+/* Zotero 11 起 selected 是纯存在性属性（值为空串），不能再按 ="true" 匹配 */
+#aiocr-prefs-tabs tab[selected] {
   background-color: #1976d2;
   color: white;
 }

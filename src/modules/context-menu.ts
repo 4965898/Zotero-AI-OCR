@@ -25,6 +25,7 @@ import {
 } from "../utils/prefs";
 import { parsePageRange } from "../utils/toc-algorithms";
 import { getString } from "../utils/locale";
+import { getSelectedItems } from "../utils/window";
 
 const ALL_ENGINES: { value: string; label: string }[] = [
   { value: "PP-OCRv6", label: "PP-OCRv6 (基础文字识别)" },
@@ -94,7 +95,10 @@ function registerMenuItem(
   if (icon) {
     // XUL 里 <menu> 需要 menu-iconic 才会显示图标（menuitem-iconic 只对 menuitem 生效）
     el.setAttribute("class", isMenu ? "menu-iconic" : "menuitem-iconic");
+    // Zotero 7-10 由 XUL <image> 画 list-style-image；Zotero 11（Firefox 153）起图标
+    // 改由 <html:img> 渲染 --menuitem-icon。两者都设，各版本取各自认的那个
     el.style.listStyleImage = `url(${icon})`;
+    el.style.setProperty("--menuitem-icon", `url(${icon})`);
   }
   if (commandListener) {
     el.addEventListener("command", commandListener);
@@ -148,7 +152,9 @@ function appendSeparator(popup: XUL.Element, id: string) {
 export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
   const menuIcon = `chrome://aiocr/content/icons/favicon@0.5x.png`;
 
-  // 所有功能收纳进「AI OCR」次级菜单，避免占用右键菜单版面
+  // 所有功能收纳进「AI OCR」次级菜单，避免占用右键菜单版面。
+  // 命令都带上触发它的窗口：Zotero 11 的多窗口/多库标签下，选中条目必须取自
+  // 菜单所在的窗口，而不是全局活动窗口
   const rootPopup = getRootPopup(win, menuIcon);
   if (!rootPopup) {
     ztoolkit.log("registerContextMenu: failed to create root menu popup");
@@ -160,7 +166,7 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     "zotero-itemmenu-aiocr-recognize",
     getString("menuitem-ocr"),
     menuIcon,
-    () => handleSingleOCR(),
+    () => handleSingleOCR(win),
     false,
     rootPopup,
   );
@@ -169,7 +175,7 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     "zotero-itemmenu-aiocr-batch",
     getString("menuitem-batch-ocr"),
     menuIcon,
-    () => handleBatchOCR(),
+    () => handleBatchOCR(win),
     false,
     rootPopup,
   );
@@ -179,7 +185,7 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     getString("menuitem-annotation-batch-ocr"),
     menuIcon,
     () => {
-      handleBatchAnnotationsOCR().catch((err: any) => {
+      handleBatchAnnotationsOCR(win).catch((err: any) => {
         ztoolkit.log(`[AIOCR] Batch annotation OCR failed: ${err.message}`);
       });
     },
@@ -191,7 +197,7 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     "zotero-itemmenu-aiocr-page-range",
     getString("menuitem-page-range-ocr"),
     menuIcon,
-    () => handlePageRangeOCR(),
+    () => handlePageRangeOCR(win),
     false,
     rootPopup,
   );
@@ -201,7 +207,7 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     getString("menuitem-toc-bookmark"),
     menuIcon,
     () => {
-      handleTocGeneration().catch((err: any) => {
+      handleTocGeneration(win).catch((err: any) => {
         ztoolkit.log(`[AIOCR] TOC generation failed: ${err.message}`);
       });
     },
@@ -254,8 +260,36 @@ export function registerContextMenu(win: _ZoteroTypes.MainWindow) {
     rootPopup,
   );
 
-  refreshEngineMenu();
-  refreshAdvancedMenu();
+  // 只填充本窗口的子菜单：onMainWindowLoad 触发时本窗口可能还没有库视图，
+  // 不能借 Zotero.getActiveZoteroPane() 的文档代刷新（那会填到别的窗口里）
+  refreshEngineMenu(win);
+  refreshAdvancedMenu(win);
+}
+
+/**
+ * 取需要刷新子菜单的文档：传入窗口时只有该窗口，否则是所有主窗口。
+ * Zotero 11 起每个主窗口各有一份右键菜单（zotero-itemmenu 是窗口级元素），
+ * 引擎或高级功能变化后必须逐窗口刷新，旧版本只有一个主窗口，结果不变。
+ */
+function getMenuDocuments(win?: _ZoteroTypes.MainWindow | null): Document[] {
+  if (win) {
+    try {
+      return win.document ? [win.document] : [];
+    } catch {
+      return [];
+    }
+  }
+  const docs: Document[] = [];
+  for (const w of Zotero.getMainWindows()) {
+    try {
+      if (w.document?.getElementById?.("zotero-itemmenu")) {
+        docs.push(w.document);
+      }
+    } catch {
+      /* 窗口正在销毁 */
+    }
+  }
+  return docs;
 }
 
 /**
@@ -310,10 +344,27 @@ function createGroupHeader(doc: Document, label: string): XUL.MenuItem {
   return headerItem;
 }
 
-export function refreshEngineMenu() {
-  const doc = Zotero.getActiveZoteroPane()?.document;
-  if (!doc) return;
+/**
+ * 读菜单项的勾选状态。按「有没有 checked 属性」判断，而不是比较属性值：
+ * Zotero 7-10 的 menuitem 没有 .checked 属性，勾选写 checked="true"、取消时移除；
+ * Zotero 11（Firefox 153）起 checked 是纯存在性布尔属性，任何值都表示勾选。
+ * hasAttribute 在两种语义下结果一致。
+ */
+function isMenuItemChecked(item: Element): boolean {
+  return item.hasAttribute("checked");
+}
 
+/**
+ * 重建「切换引擎」子菜单。不传窗口时刷新所有主窗口（见 getMenuDocuments）。
+ * 引擎 pref 变化后由 hooks 里的偏好观察者统一调用，右键菜单与设置页两个入口都会走到。
+ */
+export function refreshEngineMenu(win?: _ZoteroTypes.MainWindow | null) {
+  for (const doc of getMenuDocuments(win)) {
+    populateEngineMenu(doc);
+  }
+}
+
+function populateEngineMenu(doc: Document) {
   const currentEngine = getPref("engine") as string;
 
   const menu = doc.getElementById("zotero-itemmenu-aiocr-switch-engine");
@@ -420,22 +471,27 @@ function createEngineMenuItem(
   }
   menuItem.setAttribute("data-engine", eng.value);
 
+  // 只写 pref：菜单的勾选状态与高级选项子菜单由偏好观察者刷新所有窗口，
+  // 避免在菜单项自身的 command 事件里重建正在关闭的弹出菜单
   menuItem.addEventListener("command", (e: Event) => {
     const target = e.target as XUL.MenuItem;
     const newEngine = target.getAttribute("data-engine") || "";
     if (newEngine) {
       setPref("engine", newEngine);
-      refreshAdvancedMenu();
     }
   });
 
   return menuItem;
 }
 
-export function refreshAdvancedMenu() {
-  const doc = Zotero.getActiveZoteroPane()?.document;
-  if (!doc) return;
+/** 重建「高级选项」子菜单。不传窗口时刷新所有主窗口（见 getMenuDocuments）。 */
+export function refreshAdvancedMenu(win?: _ZoteroTypes.MainWindow | null) {
+  for (const doc of getMenuDocuments(win)) {
+    populateAdvancedMenu(doc);
+  }
+}
 
+function populateAdvancedMenu(doc: Document) {
   const engine = getPref("engine") as string;
   const features = ENGINE_ADVANCED_FEATURES[engine] || [];
   const currentFeatures = getAdvancedFeaturesForEngine(engine);
@@ -514,17 +570,20 @@ export function refreshAdvancedMenu() {
       const target = e.target as XUL.MenuItem;
       const eng = target.getAttribute("data-engine") || "";
       const feat = target.getAttribute("data-feature") || "";
-      const newState = target.getAttribute("checked") === "true";
-      setAdvancedFeature(eng, feat, newState);
+      // XUL 在派发 command 之前已经翻转了 checked；读新状态要用 hasAttribute：
+      // Zotero 7-10 的 menuitem 没有 .checked 属性，勾选时写 checked="true"、取消时移除；
+      // Zotero 11 起 checked 是纯存在性布尔属性（写空串），"true" 比较会失效
+      setAdvancedFeature(eng, feat, isMenuItemChecked(target));
     });
 
     menupopup.appendChild(menuItem);
   }
 }
 
-function getSelectedPdfAttachments(): Zotero.Item[] {
-  const pane = Zotero.getActiveZoteroPane();
-  const items = pane ? pane.getSelectedItems() : [];
+function getSelectedPdfAttachments(
+  win?: _ZoteroTypes.MainWindow,
+): Zotero.Item[] {
+  const items = getSelectedItems(win);
   const attachments: Zotero.Item[] = [];
 
   for (const item of items) {
@@ -805,9 +864,9 @@ function resolveNamingTemplate(
   return result || `OCR Result (${engineName})`;
 }
 
-async function handleSingleOCR() {
+async function handleSingleOCR(win?: _ZoteroTypes.MainWindow) {
   resetOcrCancellation();
-  const attachments = getSelectedPdfAttachments();
+  const attachments = getSelectedPdfAttachments(win);
   if (attachments.length === 0) {
     new ztoolkit.ProgressWindow(addon.data.config.addonName)
       .createLine({
@@ -823,9 +882,9 @@ async function handleSingleOCR() {
   await processOCRForAttachment(attachment);
 }
 
-async function handleBatchOCR() {
+async function handleBatchOCR(win?: _ZoteroTypes.MainWindow) {
   resetOcrCancellation();
-  const attachments = getSelectedPdfAttachments();
+  const attachments = getSelectedPdfAttachments(win);
   if (attachments.length === 0) {
     new ztoolkit.ProgressWindow(addon.data.config.addonName)
       .createLine({
@@ -908,8 +967,8 @@ async function handleBatchOCR() {
   progressWin.startCloseTimer(5000);
 }
 
-async function handlePageRangeOCR() {
-  const attachments = getSelectedPdfAttachments();
+async function handlePageRangeOCR(win?: _ZoteroTypes.MainWindow) {
+  const attachments = getSelectedPdfAttachments(win);
   if (attachments.length === 0) {
     new ztoolkit.ProgressWindow(addon.data.config.addonName)
       .createLine({

@@ -36,6 +36,7 @@ import {
 } from "pdf-lib";
 import { getPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
+import { getPane, getSelectedItems } from "../utils/window";
 import {
   BookmarkItem,
   buildBookmarkItems,
@@ -1040,8 +1041,11 @@ function findFirstPdfTarget(
 
 /**
  * 右键菜单入口：AI 识别目录并生成 PDF 书签。
+ * @param win 触发操作的窗口，选中条目与新副本的定位都作用于它（缺省为全局活动窗口）
  */
-export async function handleTocGeneration(): Promise<void> {
+export async function handleTocGeneration(
+  win?: _ZoteroTypes.MainWindow,
+): Promise<void> {
   resetOcrCancellation();
   const progressWin = new ztoolkit.ProgressWindow(addon.data.config.addonName, {
     closeOnClick: false,
@@ -1081,7 +1085,7 @@ export async function handleTocGeneration(): Promise<void> {
   };
 
   try {
-    const pane = Zotero.getActiveZoteroPane();
+    const pane = getPane(win);
     const items = (pane?.getSelectedItems?.() as Zotero.Item[]) || [];
     const target = findFirstPdfTarget(items);
     if (!target) {
@@ -1236,7 +1240,7 @@ export async function handleTocGeneration(): Promise<void> {
       });
       progressWin.startCloseTimer(8000);
       try {
-        await Zotero.getActiveZoteroPane()?.selectItem(newAttachment.id);
+        await getPane(win)?.selectItem(newAttachment.id);
       } catch {
         /* ignore */
       }

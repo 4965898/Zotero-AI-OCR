@@ -13,7 +13,7 @@ class Addon {
       current: any;
     };
     prefs?: {
-      window: Window;
+      window: Window | null;
       columns: Array<any>;
       rows: Array<{ [dataKey: string]: string }>;
     };

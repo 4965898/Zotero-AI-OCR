@@ -29,7 +29,7 @@ import {
   fetchModelListForEndpoint,
   getDefaultEndpointForEngine,
 } from "./ocr-engine";
-import { refreshEngineMenu } from "./context-menu";
+import { isWindowAlive } from "../utils/window";
 
 export async function registerPrefsScripts(_window: Window) {
   if (!addon.data.prefs) {
@@ -48,33 +48,10 @@ export async function registerPrefsScripts(_window: Window) {
   initAdvancedTab(_window);
   initCustomEnginesTab(_window);
   bindPrefEvents(_window);
-  registerPrefObserver(_window);
-}
-
-function registerPrefObserver(win: Window) {
-  const prefObserver = {
-    observe: (_pref: string, _oldVal: any, _newVal: any) => {
-      const newEngine = getPref("engine") as string;
-      const doc = win.document;
-      setMenulistValue(doc, "aiocr-engine", newEngine);
-      onEngineChanged(win, newEngine);
-    },
-  };
-
-  try {
-    Zotero.Prefs.registerObserver(
-      "extensions.zotero.aiocr.engine",
-      prefObserver as any,
-    );
-  } catch {
-    /* ignore */
-  }
-
-  win.addEventListener("unload", () => {
-    try {
-      Zotero.Prefs.unregisterObserver(prefObserver as any);
-    } catch {
-      /* ignore */
+  // 引擎在别处被修改时的同步由 hooks 里的全局偏好观察者负责（syncPrefsWindowEngine）
+  _window.addEventListener("unload", () => {
+    if (addon.data.prefs?.window === _window) {
+      addon.data.prefs.window = null;
     }
   });
 }
@@ -91,12 +68,12 @@ function initPrefValues(win: Window) {
   setMenulistValue(doc, "aiocr-engine", getPref("engine") as string);
   setMenulistValue(doc, "aiocr-note-naming", getPref("noteNaming") as string);
 
-  const customNamingRow = doc.getElementById("aiocr-custom-naming-row");
+  const customNamingRow = doc.getElementById(
+    "aiocr-custom-naming-row",
+  ) as HTMLElement | null;
   if (customNamingRow) {
-    customNamingRow.setAttribute(
-      "hidden",
-      getPref("noteNaming") !== "custom" ? "true" : "false",
-    );
+    // Zotero 11 起 hidden 是纯存在性布尔属性，setAttribute("hidden", "false") 仍会隐藏
+    customNamingRow.hidden = getPref("noteNaming") !== "custom";
   }
 
   const customTemplateInput = doc.getElementById(
@@ -491,17 +468,36 @@ function renderAdvancedFeatures(win: Window, engine: string) {
   }
 }
 
-function onEngineChanged(win: Window, newEngine: string) {
-  setPref("engine", newEngine);
+/** 把设置页的各个标签页切到指定引擎（只改 UI，不写 pref） */
+function applyEngineToPrefsWindow(win: Window, newEngine: string) {
   ensureDefaultEndpoint(win);
   renderEndpointList(win, newEngine);
   renderAdvancedFeatures(win, newEngine);
   updateAIProviderTab(win);
-  try {
-    refreshEngineMenu();
-  } catch {
-    /* ignore */
-  }
+}
+
+function onEngineChanged(win: Window, newEngine: string) {
+  setPref("engine", newEngine);
+  applyEngineToPrefsWindow(win, newEngine);
+  // 右键菜单里的「切换引擎/高级选项」由 hooks 的偏好观察者刷新（所有窗口）
+}
+
+/**
+ * 引擎在别处（如右键菜单的「切换引擎」）被修改时，把已打开的设置页同步到新引擎。
+ * 由 hooks 里的偏好观察者调用；修改本来就来自设置页时下拉框已是新值，直接跳过。
+ */
+export function syncPrefsWindowEngine() {
+  const win = addon.data.prefs?.window;
+  if (!win || !isWindowAlive(win)) return;
+
+  const newEngine = getPref("engine") as string;
+  const engineMenulist = win.document?.getElementById(
+    "aiocr-engine",
+  ) as XUL.MenuList | null;
+  if (!engineMenulist || engineMenulist.value === newEngine) return;
+
+  setMenulistValue(win.document, "aiocr-engine", newEngine);
+  applyEngineToPrefsWindow(win, newEngine);
 }
 
 function bindPrefEvents(win: Window) {
@@ -520,12 +516,12 @@ function bindPrefEvents(win: Window) {
   if (noteNamingSelect) {
     noteNamingSelect.addEventListener("command", () => {
       setPref("noteNaming", noteNamingSelect.value);
-      const customRow = doc.getElementById("aiocr-custom-naming-row");
+      const customRow = doc.getElementById(
+        "aiocr-custom-naming-row",
+      ) as HTMLElement | null;
       if (customRow) {
-        customRow.setAttribute(
-          "hidden",
-          noteNamingSelect.value !== "custom" ? "true" : "false",
-        );
+        // 同 initPrefValues：用 .hidden 布尔属性，兼容 Zotero 11 的纯存在性 hidden
+        customRow.hidden = noteNamingSelect.value !== "custom";
       }
     });
   }
@@ -1258,11 +1254,5 @@ function refreshEngineDropdownAndMenu(win: Window) {
         existingCustomSep.remove();
       }
     }
-  }
-
-  try {
-    refreshEngineMenu();
-  } catch {
-    /* ignore */
   }
 }

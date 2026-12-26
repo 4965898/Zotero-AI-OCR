@@ -261,9 +261,10 @@
 src/
 ├── index.ts                    # 入口文件
 ├── addon.ts                    # 插件类定义
-├── hooks.ts                    # 生命周期钩子
+├── hooks.ts                    # 生命周期钩子（窗口钩子、偏好观察者）
 ├── utils/
 │   ├── prefs.ts                # 偏好设置工具（含自定义引擎管理）
+│   ├── window.ts               # 取触发操作的窗口及其选中条目
 │   ├── locale.ts               # 本地化工具
 │   ├── toc-algorithms.ts       # 目录书签纯算法层（CSV 修复/罗马数字/层级树，可单测）
 │   └── ztoolkit.ts             # ZToolkit 创建
@@ -271,23 +272,50 @@ src/
     ├── ocr-engine.ts           # OCR 引擎核心逻辑（AI 平台配置与调用）
     ├── context-menu.ts         # 右键菜单与 OCR 处理
     ├── toc-generator.ts        # AI 生成目录书签（定位目录页/提取/层级/偏移/写入）
+    ├── toc-preflight.ts        # 目录页预选弹窗
     ├── annotation-ocr.ts       # 图片注释 OCR（侧边栏按钮）
     ├── auto-ocr.ts             # 自动 OCR 功能
     └── preferenceScript.ts     # 偏好设置面板逻辑（含自定义引擎管理）
 
 addon/
+├── bootstrap.js                # 插件引导（注册 chrome、加载主脚本）
 ├── manifest.json               # WebExtension 清单
 ├── prefs.js                    # 默认偏好设置
 ├── content/
 │   ├── preferences.xhtml       # 设置面板 UI
+│   ├── prefs-init.js           # 设置面板加载器
 │   ├── zoteroPane.css          # 样式
 │   └── icons/                  # 图标
 └── locale/
     ├── zh-CN/                  # 中文本地化
     └── en-US/                  # 英文本地化
+
+test/                           # 由 `npm test` 打进测试运行器，在真实的 Zotero 里执行
+├── startup.test.ts             # 启动冒烟
+├── toc-algorithms.test.ts      # 目录算法单元测试
+├── context-menu.test.ts        # 右键菜单真实 UI 测试
+└── preferences.test.ts         # 设置面板真实 UI 测试
 ```
 
 ## 更新日志
+
+### v1.14.0
+
+- 🆕 **适配 Zotero 11 正式版** — Zotero 11 已于 2026-12-21 发布（Mozilla 平台由 Firefox 140 升至 153，新增多个主窗口与多个库标签页）。v1.12.0 是对照 beta 做的预适配，本版逐条对照正式版源码与官方迁移文档复核并补齐，Zotero 7 / 8 / 9 / 10 行为不变
+  - **子菜单按窗口填充**：「切换引擎」「高级选项」此前借全局「活动窗口」的文档生成。Zotero 11 的 `onMainWindowLoad` 早于该窗口库视图的创建，多窗口时新窗口的这两个子菜单会是空的；现在每个窗口填自己的
+  - **操作作用于触发它的窗口**：右键菜单的各项识别与目录书签，改为读取菜单所在窗口的选中条目，不再依赖全局「活动窗口」（多窗口 / 多库标签下它可能指向别的窗口）
+  - **菜单图标**：Zotero 11 起 XUL 菜单图标改由 `--menuitem-icon` 渲染，只设 `list-style-image` 会丢失图标；现在两者同时设置
+  - **高级选项开关**：改按 `hasAttribute("checked")` 读取勾选状态。Zotero 11 的 `checked` 是纯存在性布尔属性，旧的 `getAttribute("checked") === "true"` 在属性值不是 `"true"` 时会把每次点击都存成关闭
+  - **设置页显隐**：补上 v1.12.0 漏掉的两处——「自定义命名模板」输入行在 Zotero 11 下选了「自定义」也不会出现
+  - **脚本加载**：bootstrap.js 统一走 `loadSubScriptWithOptions({ allowUnsafeURL: true })`（Zotero 7 起可用），不再依赖 Zotero 暂时开启的兼容开关，也避免主脚本加载失败时被重复执行
+  - **启动提示只显示一次**：Zotero 11 每新开一个主窗口都会触发窗口钩子，此前每次都会弹「插件已就绪」
+  - **ztoolkit 全插件共用一份**：不再在窗口钩子里重建，关闭某个窗口时也不再对共用实例做整批注销（多窗口下会波及其他窗口），反复开关窗口不再累积监听器
+  - **统一的刷新入口**：引擎 / 高级功能 / 自定义引擎三项偏好任一变化，所有主窗口的「切换引擎」「高级选项」子菜单都由偏好观察者统一刷新
+  - `strict_max_version` 维持 `11.*`（Zotero 官方在 dev 列表确认该写法覆盖整个 11 系列）
+- 🐛 **设置页跟随外部切换的引擎** — 设置页注册的偏好观察者因键名与回调形式写错，在所有 Zotero 版本里都从未生效（每打开一次设置页还会遗留一个观察者）；现在引擎在右键菜单里被切换时，已打开的设置页会同步到新引擎，关闭设置页后也不再被插件持有
+- 🐛 **PDF 已有未加载的阅读器标签页时不再报「无法获取 PDF 渲染环境」** — 此时 `Zotero.Reader.open()` 只选中该标签页并返回 `undefined`，AI 视觉引擎与目录书签的页面渲染会直接失败；现在改为等待该标签页的阅读器就绪后复用，且不关闭用户自己的标签页
+- 🧪 **新增在 Zotero 内运行的真实 UI 测试** — 右键菜单的注册、图标、子菜单刷新、点击切换引擎、新旧两种勾选写法、自定义引擎、卸载后重载；以及真实打开设置页验证显隐与引擎同步（共 10 个，`npm test`）
+  - 验证范围：以上改动已在 Zotero 9.0.6 真机上通过全部 42 个用例（同一组测试在 v1.13.2 上有 7 个失败）；Zotero 11 上的适配为对照正式版源码逐条完成，**尚未在真实的 Zotero 11 上运行验证**，遇到问题请提 issue
 
 ### v1.13.2
 

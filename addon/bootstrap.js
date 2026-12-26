@@ -9,21 +9,23 @@ var chromeHandle;
 
 /**
  * Load the plugin main script.
- * Zotero 11 (Firefox 148+) refuses `Services.scriptloader.loadSubScript` for
- * `file:`/`jar:file:` URIs unless `allowUnsafeURL: true` is passed, so fall
- * back to `loadSubScriptWithOptions`. On older Zotero the plain call succeeds
- * and the fallback never runs; re-execution is safe because the main script
- * guards instance creation (see src/index.ts).
+ * Zotero 11 (Firefox 148+) refuses to load scripts from `file:`/`jar:file:`
+ * URIs unless `allowUnsafeURL: true` is passed. The pref that still lets the
+ * plain `loadSubScript` through will be turned off in a future Zotero, so
+ * always go through `loadSubScriptWithOptions` (available since Zotero 7;
+ * older builds just ignore the option). Loading the script exactly once also
+ * keeps a failure inside the script from being retried and executed twice.
  */
 function loadPluginScript(rootURI, ctx) {
   const url = `${rootURI}/content/scripts/__addonRef__.js`;
-  try {
-    Services.scriptloader.loadSubScript(url, ctx);
-  } catch (e) {
-    Services.scriptloader.loadSubScriptWithOptions(url, {
+  const loader = Services.scriptloader;
+  if (typeof loader.loadSubScriptWithOptions === "function") {
+    loader.loadSubScriptWithOptions(url, {
       target: ctx,
       allowUnsafeURL: true,
     });
+  } else {
+    loader.loadSubScript(url, ctx);
   }
 }
 

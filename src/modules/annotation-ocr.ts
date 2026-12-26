@@ -8,6 +8,7 @@ import {
 } from "./ocr-engine";
 import { getPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
+import { getSelectedItems } from "../utils/window";
 
 export function registerAnnotationOCR() {
   if (typeof Zotero.Reader?.registerEventListener !== "function") {
@@ -350,8 +351,11 @@ async function handleSingleAnnotationOCR(
 /**
  * 批量识别所选条目（含其子附件）的全部图片注释，结果逐一追加到注释评论。
  * 单条失败不中断，最后汇总成功/失败数。
+ * @param win 触发操作的窗口，选中条目取自它（缺省为全局活动窗口）
  */
-export async function handleBatchAnnotationsOCR(): Promise<void> {
+export async function handleBatchAnnotationsOCR(
+  win?: _ZoteroTypes.MainWindow,
+): Promise<void> {
   resetOcrCancellation();
 
   const engine = (getPref("engine") as string) || "PP-OCRv6";
@@ -369,8 +373,7 @@ export async function handleBatchAnnotationsOCR(): Promise<void> {
 
   // 收集所选条目的图片注释，按 key 去重。
   // 注释挂在附件之下：选中常规条目时遍历其子附件；选中附件时直接取自身。
-  const pane = Zotero.getActiveZoteroPane();
-  const selectedItems = pane ? pane.getSelectedItems() : [];
+  const selectedItems = getSelectedItems(win);
   const annotations: any[] = [];
   const seen = new Set<string>();
   for (const item of selectedItems) {
